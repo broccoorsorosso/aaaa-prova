@@ -8,13 +8,33 @@ document.addEventListener('DOMContentLoaded', () => {
   const dialog = document.querySelector('dialog.modal-alfa');
   if (!dialog) return;
 
+  const mask = dialog.querySelector('.w-slider-mask, .mask');
   const triggers = document.querySelectorAll('[data-slide]');
 
-  function goToSlideIndex(index) {
-    const dots = dialog.querySelectorAll('.w-slider-dot');
-    if (dots && dots[index]) {
-      dots[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  function setInstantTransition(instant) {
+    if (!mask) return;
+    if (instant) {
+      mask.style.setProperty('transition', 'none', 'important');
+      mask.style.setProperty('-webkit-transition', 'none', 'important');
+    } else {
+      mask.style.removeProperty('transition');
+      mask.style.removeProperty('-webkit-transition');
     }
+  }
+
+  function jumpToSlideIndex(index) {
+    const dots = dialog.querySelectorAll('.w-slider-dot');
+    if (!dots || !dots[index]) return;
+
+    setInstantTransition(true);
+    dots[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    requestAnimationFrame(() => {
+      setInstantTransition(false);
+    });
+    setTimeout(() => {
+      setInstantTransition(false);
+    }, 120);
   }
 
   triggers.forEach((trigger) => {
@@ -38,9 +58,10 @@ document.addEventListener('DOMContentLoaded', () => {
         dialog.setAttribute('open', '');
       }
 
+      setInstantTransition(true);
       requestAnimationFrame(() => {
-        goToSlideIndex(targetIndex);
-        setTimeout(() => goToSlideIndex(targetIndex), 50);
+        jumpToSlideIndex(targetIndex);
+        setTimeout(() => jumpToSlideIndex(targetIndex), 50);
       });
     }, true);
   });
