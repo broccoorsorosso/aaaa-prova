@@ -10,11 +10,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const slider = dialog.querySelector('.slider-modal, .w-slider');
   const mask = slider ? slider.querySelector('.mask, .w-slider-mask') : null;
-  const slides = mask ? Array.from(mask.children).filter(el => el.classList.contains('w-slide') || el.matches('[class*="slide"]')) : [];
+  const slides = mask
+    ? Array.from(mask.children).filter(el => el.classList.contains('w-slide') || el.matches('[class*="slide"]'))
+    : [];
   const prevBtn = dialog.querySelector('.arrow-left, .w-slider-arrow-left, [data-slide-prev]');
   const nextBtn = dialog.querySelector('.arrow-right, .w-slider-arrow-right, [data-slide-next]');
   const closeBtns = dialog.querySelectorAll('[data-close-modal], .close-modal, .modal-close');
-  const triggers = document.querySelectorAll('.link-modal-wrapper, [data-slide], [data-gallery-index]');
+  const triggers = Array.from(
+    document.querySelectorAll('.link-modal-wrapper, [data-slide], [data-gallery-index]')
+  );
 
   let currentIndex = 0;
   let touchStartX = 0;
@@ -102,36 +106,66 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function getSlideIndex(trigger) {
-    if (trigger.hasAttribute('data-gallery-index')) {
-      const idx = parseInt(trigger.getAttribute('data-gallery-index'), 10);
-      if (!Number.isNaN(idx)) return idx;
+  function getSlideIndex(trigger, clickedTarget) {
+    const host =
+      (clickedTarget && clickedTarget.closest('[data-gallery-index], [data-slide], .link-modal-wrapper')) ||
+      trigger;
+
+    if (host && host.hasAttribute('data-gallery-index')) {
+      const idx = parseInt(host.getAttribute('data-gallery-index'), 10);
+      if (!Number.isNaN(idx)) {
+        return Math.max(0, Math.min(slides.length - 1, idx));
+      }
     }
-    if (trigger.hasAttribute('data-slide')) {
-      const num = parseInt(trigger.getAttribute('data-slide'), 10);
-      if (!Number.isNaN(num)) return Math.max(0, num - 1);
+
+    if (host && host.hasAttribute('data-slide')) {
+      const num = parseInt(host.getAttribute('data-slide'), 10);
+      if (!Number.isNaN(num)) {
+        const zeroBased = num > 0 ? num - 1 : 0;
+        return Math.max(0, Math.min(slides.length - 1, zeroBased));
+      }
     }
-    const triggerImg = trigger.querySelector('img');
-    if (triggerImg && triggerImg.currentSrc) {
-      const matchIndex = slides.findIndex(s => {
-        const img = s.querySelector('img');
-        return img && (img.src === triggerImg.src || img.currentSrc === triggerImg.currentSrc);
-      });
-      if (matchIndex !== -1) return matchIndex;
+
+    const triggerImg =
+      (clickedTarget && clickedTarget.closest('img')) ||
+      (host && host.querySelector('img')) ||
+      (trigger && trigger.querySelector('img'));
+
+    if (triggerImg) {
+      const rawSrc = triggerImg.getAttribute('src') || triggerImg.currentSrc || triggerImg.src || '';
+      const cleanSrc = rawSrc.split('?')[0];
+      if (cleanSrc) {
+        const matchIndex = slides.findIndex(s => {
+          const img = s.querySelector('img');
+          if (!img) return false;
+          const sSrc = (img.getAttribute('src') || img.currentSrc || img.src || '').split('?')[0];
+          return sSrc && (sSrc === cleanSrc || sSrc.endsWith(cleanSrc) || cleanSrc.endsWith(sSrc));
+        });
+        if (matchIndex !== -1) return matchIndex;
+      }
     }
+
+    const posInTriggers = triggers.indexOf(host);
+    if (posInTriggers !== -1 && slides.length) {
+      return posInTriggers % slides.length;
+    }
+
     return 0;
   }
 
   function openAt(index) {
+    currentIndex = ((index % slides.length) + slides.length) % slides.length;
+
     if (typeof dialog.showModal === 'function' && !dialog.open) {
       dialog.showModal();
     } else {
       dialog.setAttribute('open', '');
     }
 
+    applyPosition(currentIndex, false);
     requestAnimationFrame(() => {
-      applyPosition(index, false);
-      requestAnimationFrame(() => applyPosition(index, false));
+      applyPosition(currentIndex, false);
+      setTimeout(() => applyPosition(currentIndex, false), 50);
     });
   }
 
@@ -149,7 +183,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     trigger.addEventListener('click', (e) => {
       e.preventDefault();
-      const targetIndex = getSlideIndex(trigger);
+      e.stopPropagation();
+      const targetIndex = getSlideIndex(trigger, e.target);
       openAt(targetIndex);
     });
   });
