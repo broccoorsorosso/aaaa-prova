@@ -76,64 +76,52 @@
     const items = Array.from(document.querySelectorAll('[data-gallery-item]'));
     if (!modal || !items.length) return;
 
-    function goToSlide(targetIndex) {
-      if (targetIndex < 0) return;
+    function activateSlide(targetIndex) {
+      const slides = Array.from(modal.querySelectorAll('.w-slide'));
+      const dots = Array.from(modal.querySelectorAll('.w-slider-dot'));
+      if (!slides.length || targetIndex < 0 || targetIndex >= slides.length) return;
 
-      const slider = modal.querySelector('.w-slider');
-      const dots = modal.querySelectorAll('.w-slider-dot');
-      const nextArrow = modal.querySelector('.w-slider-arrow-right');
-
-      // 1. Se ci sono i dot nativi dello slider Webflow, clicca quello corrispondente
-      if (dots && dots[targetIndex]) {
+      // Porta il contatore interno / dot alla slide scelta se presente
+      if (dots[targetIndex]) {
         dots[targetIndex].click();
-        return;
       }
 
-      // 2. Fallback: usa il metodo interno di Webflow Slider se disponibile
-      if (slider && typeof window.Webflow !== 'undefined') {
-        const sliderInstance = window.Webflow.require('slider');
-        if (sliderInstance && typeof sliderInstance.redraw === 'function') {
-          const allDots = slider.querySelectorAll('.w-slider-dot');
-          if (allDots[targetIndex]) {
-            allDots[targetIndex].click();
-            return;
-          }
-        }
-      }
+      // Forza visibilità e posizione sulla slide richiesta anche se lo slider era fermo su Slide 1
+      slides.forEach(function (slide, i) {
+        const isTarget = i === targetIndex;
+        slide.style.transform = isTarget ? 'translateX(0px)' : '';
+        slide.style.opacity = isTarget ? '1' : '';
+        slide.style.transition = 'none';
+        slide.setAttribute('aria-hidden', isTarget ? 'false' : 'true');
+      });
 
-      // 3. Ultimo fallback: avanza con la freccia destra dello slider
-      if (nextArrow && targetIndex > 0) {
-        for (let i = 0; i < targetIndex; i++) {
-          nextArrow.click();
-        }
+      // Aggiorna il mask / track dello slider se presente
+      const mask = modal.querySelector('.w-slider-mask');
+      if (mask) {
+        mask.style.transform = 'translateX(-' + (targetIndex * 100) + '%)';
       }
     }
 
     items.forEach(function (wrapper, index) {
-      const clickTargets = wrapper.querySelectorAll('.open-MODAL');
-      const targetsToBind = clickTargets.length ? Array.from(clickTargets) : [wrapper];
+      const triggers = wrapper.querySelectorAll('.open-MODAL');
+      const bindTo = triggers.length ? Array.from(triggers) : [wrapper];
 
-      targetsToBind.forEach(function (trigger) {
-        trigger.addEventListener('click', function () {
-          const rawSlide = wrapper.getAttribute('data-slide');
-          const parsedSlide = rawSlide ? parseInt(rawSlide, 10) : NaN;
+      bindTo.forEach(function (el) {
+        el.addEventListener('click', function () {
+          const raw = wrapper.getAttribute('data-slide');
+          const parsed = raw ? parseInt(raw, 10) : NaN;
+          const targetIndex = (!isNaN(parsed) && parsed >= 1) ? parsed - 1 : index;
 
-          // Usa data-slide (1-based) se presente, altrimenti l'indice del wrapper (0-based)
-          const targetIndex = !isNaN(parsedSlide) && parsedSlide >= 1
-            ? parsedSlide - 1
-            : index;
-
-          // Attende che il browser/Webflow renda visibile la modale e monti i controlli dello slider
-          requestAnimationFrame(function () {
-            setTimeout(function () {
-              goToSlide(targetIndex);
-            }, 80);
-          });
+          setTimeout(function () {
+            activateSlide(targetIndex);
+          }, 120);
         });
       });
     });
   });
 </script>
+
+
 
 
 
