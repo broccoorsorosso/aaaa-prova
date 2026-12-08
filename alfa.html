@@ -5,64 +5,76 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const dialog = document.querySelector('dialog.dialog-gallery') || document.querySelector('dialog');
+  const dialog = document.querySelector('dialog.modal-alfa') || document.querySelector('dialog');
   if (!dialog) return;
 
   const slider = dialog.querySelector('.w-slider');
   const slides = slider ? Array.from(slider.querySelectorAll('.w-slide')) : [];
-  const dots = slider ? Array.from(slider.querySelectorAll('.w-slider-dot')) : [];
   const cards = Array.from(document.querySelectorAll('[data-gallery-item]'));
-  const closeBtn = dialog.querySelector('[data-close-dialog], .close-modal, .dialog-close, button[type="button"]');
+  const closeBtns = Array.from(dialog.querySelectorAll('.close-modal, [data-close-dialog], .dialog-close'));
 
-  function forceLoadSlide(slideIndex) {
-    // Carica la slide target e quelle adiacenti così non restano bloccate
-    const indices = [slideIndex - 1, slideIndex, slideIndex + 1, slideIndex + 2, slideIndex + 3];
-    indices.forEach((i) => {
-      if (i < 0 || i >= slides.length) return;
-      const imgs = slides[i].querySelectorAll('img');
+  function forceLoadAround(slideIndex) {
+    const total = slides.length;
+    if (!total) return;
+    const normalized = ((slideIndex % total) + total) % total;
+    const offsets = [-1, 0, 1, 2, 3];
+
+    offsets.forEach((off) => {
+      const idx = ((normalized + off) % total + total) % total;
+      const imgs = slides[idx].querySelectorAll('img');
       imgs.forEach((img) => {
         img.loading = 'eager';
         img.decoding = 'sync';
-        if (img.dataset.src && !img.src) {
-          img.src = img.dataset.src;
-        }
-        if (img.dataset.srcset && !img.srcset) {
-          img.srcset = img.dataset.srcset;
-        }
+        if (img.dataset.src && !img.src) img.src = img.dataset.src;
+        if (img.dataset.srcset && !img.srcset) img.srcset = img.dataset.srcset;
       });
     });
   }
 
-  function goToSlide(index) {
+  function jumpToSlide(index) {
     if (!slider || !slides.length) return;
-    const safeIndex = Math.max(0, Math.min(index, slides.length - 1));
+    const total = slides.length;
+    const targetIndex = Math.max(0, Math.min(index, total - 1));
 
-    // Carica subito le immagini della slide scelta e di quelle successive
-    forceLoadSlide(safeIndex);
+    forceLoadAround(targetIndex);
 
-    // Chiedi a Webflow di ricalcolare le dimensioni dello slider ora che il dialog è aperto
-    window.dispatchEvent(new Event('resize'));
-
-    // Usa il dot nativo di Webflow per cambiare slide senza forzare transform a mano
-    const targetDot = dots[safeIndex];
-    if (targetDot) {
-      targetDot.click();
+    // Forza Webflow a ricalcolare le dimensioni delle slide ora che il dialog è visibile
+    if (window.jQuery) {
+      window.jQuery(window).trigger('resize');
+    } else {
+      window.dispatchEvent(new Event('resize'));
     }
 
-    // Secondo resize breve per assestare mask e slide dopo l'apertura del dialog
+    // Rilegge i dot al momento del click (Webflow li crea all'avvio)
+    const dots = Array.from(slider.querySelectorAll('.w-slider-dot'));
+    if (dots[targetIndex]) {
+      dots[targetIndex].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+
+    // Secondo sync dopo che il dialog ha completato il layout
     setTimeout(() => {
-      window.dispatchEvent(new Event('resize'));
-      forceLoadSlide(safeIndex);
-    }, 80);
+      if (window.jQuery) {
+        window.jQuery(window).trigger('resize');
+      } else {
+        window.dispatchEvent(new Event('resize'));
+      }
+      const updatedDots = Array.from(slider.querySelectorAll('.w-slider-dot'));
+      if (updatedDots[targetIndex] && !updatedDots[targetIndex].classList.contains('w-active')) {
+        updatedDots[targetIndex].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      }
+      forceLoadAround(targetIndex);
+    }, 90);
   }
 
   cards.forEach((card, idx) => {
     card.addEventListener('click', (e) => {
       e.preventDefault();
+      e.stopPropagation();
+
       const rawIdx = card.getAttribute('data-gallery-index');
       const targetIndex = rawIdx !== null && rawIdx !== '' ? parseInt(rawIdx, 10) : idx;
 
-      forceLoadSlide(targetIndex);
+      forceLoadAround(targetIndex);
 
       if (typeof dialog.showModal === 'function' && !dialog.open) {
         dialog.showModal();
@@ -71,49 +83,44 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       requestAnimationFrame(() => {
-        goToSlide(targetIndex);
+        jumpToSlide(targetIndex);
       });
-    });
+    }, true);
   });
 
-  // Se l'utente clicca le frecce di Webflow, forza comunque il caricamento delle slide successive
   if (slider) {
     slider.addEventListener('click', (e) => {
       if (e.target.closest('.w-slider-arrow-left, .w-slider-arrow-right, .w-slider-dot')) {
         setTimeout(() => {
-          const activeIndex = slides.findIndex((s) => {
-            const style = window.getComputedStyle(s);
-            return s.classList.contains('w--current') || style.display !== 'none';
-          });
+          const activeIndex = slides.findIndex((s) => s.classList.contains('w--current'));
           if (activeIndex !== -1) {
-            forceLoadSlide(activeIndex);
+            forceLoadAround(activeIndex);
           }
-        }, 60);
+        }, 80);
       }
     });
   }
 
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => {
-      if (typeof dialog.close === 'function' && dialog.open) {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-      }
-    });
+  function closeDialog() {
+    if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
   }
 
-  // Chiude cliccando sullo sfondo scuro del dialog (backdrop)
+  closeBtns.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeDialog();
+    });
+  });
+
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-      }
+      closeDialog();
     }
   });
 });
 </script>
-
 </body></html>
