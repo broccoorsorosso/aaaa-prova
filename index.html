@@ -69,24 +69,73 @@
   });
 </script>
 
-  <script>
+ 
+<script>
   document.addEventListener('DOMContentLoaded', function () {
-    const triggers = Array.from(document.querySelectorAll('[data-gallery-item], .open-MODAL'));
     const modal = document.querySelector('[data-modal-alfa]');
-    if (!triggers.length || !modal) return;
+    const items = Array.from(document.querySelectorAll('[data-gallery-item]'));
+    if (!modal || !items.length) return;
 
-    triggers.forEach(function (el, index) {
-      el.addEventListener('click', function () {
-        setTimeout(function () {
-          const dots = modal.querySelectorAll('.w-slider-dot');
-          if (dots[index]) {
-            dots[index].click();
+    function goToSlide(targetIndex) {
+      if (targetIndex < 0) return;
+
+      const slider = modal.querySelector('.w-slider');
+      const dots = modal.querySelectorAll('.w-slider-dot');
+      const nextArrow = modal.querySelector('.w-slider-arrow-right');
+
+      // 1. Se ci sono i dot nativi dello slider Webflow, clicca quello corrispondente
+      if (dots && dots[targetIndex]) {
+        dots[targetIndex].click();
+        return;
+      }
+
+      // 2. Fallback: usa il metodo interno di Webflow Slider se disponibile
+      if (slider && typeof window.Webflow !== 'undefined') {
+        const sliderInstance = window.Webflow.require('slider');
+        if (sliderInstance && typeof sliderInstance.redraw === 'function') {
+          const allDots = slider.querySelectorAll('.w-slider-dot');
+          if (allDots[targetIndex]) {
+            allDots[targetIndex].click();
+            return;
           }
-        }, 60);
+        }
+      }
+
+      // 3. Ultimo fallback: avanza con la freccia destra dello slider
+      if (nextArrow && targetIndex > 0) {
+        for (let i = 0; i < targetIndex; i++) {
+          nextArrow.click();
+        }
+      }
+    }
+
+    items.forEach(function (wrapper, index) {
+      const clickTargets = wrapper.querySelectorAll('.open-MODAL');
+      const targetsToBind = clickTargets.length ? Array.from(clickTargets) : [wrapper];
+
+      targetsToBind.forEach(function (trigger) {
+        trigger.addEventListener('click', function () {
+          const rawSlide = wrapper.getAttribute('data-slide');
+          const parsedSlide = rawSlide ? parseInt(rawSlide, 10) : NaN;
+
+          // Usa data-slide (1-based) se presente, altrimenti l'indice del wrapper (0-based)
+          const targetIndex = !isNaN(parsedSlide) && parsedSlide >= 1
+            ? parsedSlide - 1
+            : index;
+
+          // Attende che il browser/Webflow renda visibile la modale e monti i controlli dello slider
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              goToSlide(targetIndex);
+            }, 80);
+          });
+        });
       });
     });
   });
 </script>
+
+
 
 
 </body></html>
