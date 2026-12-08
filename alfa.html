@@ -4,180 +4,186 @@
 
 
 <script>
-(function () {
-  function initAlfaModal() {
-    const dialog = document.querySelector('dialog.modal-alfa');
-    if (!dialog) return;
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = document.querySelector('dialog.modal-alfa');
+  if (!dialog) return;
 
-    const slider = dialog.querySelector('.slider-modal, .w-slider');
-    const mask = slider ? slider.querySelector('.mask, .w-slider-mask') : null;
-    const slides = mask ? Array.from(mask.querySelectorAll('.w-slide')) : [];
+  const slider = dialog.querySelector('.slider-modal, .w-slider');
+  const mask = slider ? slider.querySelector('.mask, .w-slider-mask') : null;
+  const slides = mask ? Array.from(mask.children).filter(el => el.classList.contains('w-slide') || el.matches('[class*="slide"]')) : [];
+  const prevBtn = dialog.querySelector('.arrow-left, .w-slider-arrow-left, [data-slide-prev]');
+  const nextBtn = dialog.querySelector('.arrow-right, .w-slider-arrow-right, [data-slide-next]');
+  const closeBtns = dialog.querySelectorAll('[data-close-modal], .close-modal, .modal-close');
+  const triggers = document.querySelectorAll('.link-modal-wrapper, [data-slide], [data-gallery-index]');
+
+  let currentIndex = 0;
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  function ensureDots() {
+    if (!slider || !slides.length) return;
+    let nav = slider.querySelector('.w-slider-nav');
+    if (!nav) {
+      nav = document.createElement('div');
+      nav.className = 'w-slider-nav w-round';
+      slider.appendChild(nav);
+    }
+    if (nav.children.length !== slides.length) {
+      nav.innerHTML = '';
+      slides.forEach((_, idx) => {
+        const dot = document.createElement('div');
+        dot.className = 'w-slider-dot';
+        dot.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          applyPosition(idx, true);
+        });
+        nav.appendChild(dot);
+      });
+    }
+  }
+
+  function applyPosition(index, animate = false) {
     if (!slider || !mask || !slides.length) return;
+    ensureDots();
 
-    const prevBtn = dialog.querySelector('.w-slider-arrow-left .arrow, .w-slider-arrow-left, .left-arrow');
-    const nextBtn = dialog.querySelector('.w-slider-arrow-right .arrow, .w-slider-arrow-right, .right-arrow');
-    const closeBtns = dialog.querySelectorAll('.close-modal');
-    const triggers = Array.from(document.querySelectorAll('[data-slide]'));
+    const total = slides.length;
+    currentIndex = ((index % total) + total) % total;
 
-    let currentIndex = 0;
-    let touchStartX = 0;
-    let touchStartY = 0;
+    const rect = slider.getBoundingClientRect();
+    const dialogRect = dialog.getBoundingClientRect();
+    const width = rect.width || dialogRect.width || window.innerWidth;
+    const height =
+      rect.height ||
+      (dialogRect.height ? Math.max(240, dialogRect.height - 80) : Math.round(window.innerHeight * 0.75));
 
-    // Toglie command/commandfor nativi per evitare aperture doppie/conflitti su iOS
-    triggers.forEach((el) => {
-      const btn = el.matches('button') ? el : el.querySelector('button.open-modal');
-      if (btn) {
-        btn.removeAttribute('command');
-        btn.removeAttribute('commandfor');
-      }
-    });
+    slider.style.setProperty('min-height', `${height}px`, 'important');
+    mask.style.setProperty('display', 'flex', 'important');
+    mask.style.setProperty('align-items', 'center', 'important');
+    mask.style.setProperty('width', `${width * total}px`, 'important');
+    mask.style.setProperty('height', `${height}px`, 'important');
+    mask.style.setProperty('min-height', `${height}px`, 'important');
+    mask.style.setProperty('left', '0px', 'important');
+    mask.style.setProperty('right', 'auto', 'important');
+    mask.style.setProperty('transition', animate ? 'transform 350ms ease' : 'none', 'important');
 
-    // Carica subito tutte le immagini delle slide
-    slides.forEach((slide) => {
+    slides.forEach((slide, i) => {
+      slide.style.setProperty('display', 'flex', 'important');
+      slide.style.setProperty('align-items', 'center', 'important');
+      slide.style.setProperty('justify-content', 'center', 'important');
+      slide.style.setProperty('flex', `0 0 ${width}px`, 'important');
+      slide.style.setProperty('width', `${width}px`, 'important');
+      slide.style.setProperty('min-width', `${width}px`, 'important');
+      slide.style.setProperty('max-width', `${width}px`, 'important');
+      slide.style.setProperty('height', `${height}px`, 'important');
+      slide.style.setProperty('float', 'none', 'important');
+      slide.classList.toggle('w--current', i === currentIndex);
+
       const img = slide.querySelector('img');
       if (img) {
         img.loading = 'eager';
         img.removeAttribute('loading');
+        img.style.setProperty('display', 'block', 'important');
+        img.style.setProperty('opacity', '1', 'important');
+        img.style.setProperty('visibility', 'visible', 'important');
+        img.style.setProperty('max-width', '100%', 'important');
+        img.style.setProperty('max-height', '100%', 'important');
+        img.style.setProperty('width', 'auto', 'important');
+        img.style.setProperty('height', 'auto', 'important');
+        img.style.setProperty('object-fit', 'contain', 'important');
       }
     });
 
-    function buildDots() {
-      let nav = slider.querySelector('.w-slider-nav');
-      if (!nav) {
-        nav = document.createElement('div');
-        nav.className = 'slide-nav is-modal is-1 w-slider-nav w-round';
-        slider.appendChild(nav);
-      }
-      if (nav.children.length !== slides.length) {
-        nav.innerHTML = '';
-        slides.forEach((_, i) => {
-          const dot = document.createElement('div');
-          dot.className = 'w-slider-dot';
-          dot.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            goToSlide(i, true);
-          });
-          nav.appendChild(dot);
-        });
-      }
-    }
+    mask.style.setProperty('transform', `translate3d(-${currentIndex * width}px, 0, 0)`, 'important');
 
-    function getWidth() {
-      const sw = slider.clientWidth || slider.getBoundingClientRect().width;
-      if (sw > 0) return sw;
-      const dw = dialog.clientWidth || dialog.getBoundingClientRect().width;
-      if (dw > 0) return dw;
-      return window.innerWidth || 390;
-    }
-
-    function goToSlide(index, animate = false) {
-      buildDots();
-      const total = slides.length;
-      currentIndex = ((index % total) + total) % total;
-      const w = getWidth();
-
-      mask.style.display = 'flex';
-      mask.style.flexDirection = 'row';
-      mask.style.alignItems = 'center';
-      mask.style.width = `${w * total}px`;
-      mask.style.transition = animate ? 'transform 320ms ease' : 'none';
-      mask.style.transform = `translate3d(${-currentIndex * w}px, 0, 0)`;
-
-      slides.forEach((slide, i) => {
-        slide.style.flex = `0 0 ${w}px`;
-        slide.style.width = `${w}px`;
-        slide.style.minWidth = `${w}px`;
-        slide.style.maxWidth = `${w}px`;
-        slide.style.display = 'flex';
-        slide.style.alignItems = 'center';
-        slide.style.justifyContent = 'center';
-        slide.classList.toggle('w--current', i === currentIndex);
-
-        const img = slide.querySelector('img');
-        if (img) {
-          img.loading = 'eager';
-          img.removeAttribute('loading');
-          img.style.opacity = '1';
-          img.style.visibility = 'visible';
-          img.style.maxWidth = '100%';
-          img.style.maxHeight = '75dvh';
-          img.style.width = 'auto';
-          img.style.height = 'auto';
-          img.style.objectFit = 'contain';
-        }
-      });
-
-      const dots = Array.from(slider.querySelectorAll('.w-slider-dot'));
-      dots.forEach((dot, i) => {
-        dot.classList.toggle('w-active', i === currentIndex);
-      });
-    }
-
-    function openSlide(index) {
-      if (typeof dialog.showModal === 'function' && !dialog.open) {
-        dialog.showModal();
-      } else if (!dialog.hasAttribute('open')) {
-        dialog.setAttribute('open', '');
-      }
-
-      goToSlide(index, false);
-      requestAnimationFrame(() => {
-        goToSlide(index, false);
-        setTimeout(() => goToSlide(index, false), 80);
-      });
-    }
-
-    function closeSlideModal() {
-      if (typeof dialog.close === 'function' && dialog.open) {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-      }
-    }
-
-    triggers.forEach((trigger) => {
-      const handler = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const host = trigger.closest('[data-slide]') || trigger;
-        const raw = parseInt(host.getAttribute('data-slide'), 10);
-        const idx = Number.isNaN(raw) ? 0 : Math.max(0, Math.min(slides.length - 1, raw - 1));
-        openSlide(idx);
-      };
-      trigger.addEventListener('click', handler, true);
+    const dots = Array.from(slider.querySelectorAll('.w-slider-dot'));
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('w-active', i === currentIndex);
     });
+  }
 
-    if (prevBtn) {
-      prevBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        goToSlide(currentIndex - 1, true);
+  function getSlideIndex(trigger) {
+    if (trigger.hasAttribute('data-gallery-index')) {
+      const idx = parseInt(trigger.getAttribute('data-gallery-index'), 10);
+      if (!Number.isNaN(idx)) return idx;
+    }
+    if (trigger.hasAttribute('data-slide')) {
+      const num = parseInt(trigger.getAttribute('data-slide'), 10);
+      if (!Number.isNaN(num)) return Math.max(0, num - 1);
+    }
+    const triggerImg = trigger.querySelector('img');
+    if (triggerImg && triggerImg.currentSrc) {
+      const matchIndex = slides.findIndex(s => {
+        const img = s.querySelector('img');
+        return img && (img.src === triggerImg.src || img.currentSrc === triggerImg.currentSrc);
       });
+      if (matchIndex !== -1) return matchIndex;
+    }
+    return 0;
+  }
+
+  function openAt(index) {
+    if (typeof dialog.showModal === 'function' && !dialog.open) {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
     }
 
-    if (nextBtn) {
-      nextBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        goToSlide(currentIndex + 1, true);
-      });
+    requestAnimationFrame(() => {
+      applyPosition(index, false);
+      requestAnimationFrame(() => applyPosition(index, false));
+    });
+  }
+
+  function closeModal() {
+    if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
     }
+  }
 
-    closeBtns.forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        closeSlideModal();
-      });
+  triggers.forEach((trigger, idx) => {
+    if (!trigger.hasAttribute('data-gallery-index') && trigger.classList.contains('link-modal-wrapper')) {
+      trigger.setAttribute('data-gallery-index', String(idx));
+    }
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetIndex = getSlideIndex(trigger);
+      openAt(targetIndex);
     });
+  });
 
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) {
-        closeSlideModal();
-      }
+  if (prevBtn) {
+    prevBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      applyPosition(currentIndex - 1, true);
     });
+  }
 
+  if (nextBtn) {
+    nextBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      applyPosition(currentIndex + 1, true);
+    });
+  }
+
+  closeBtns.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeModal();
+    });
+  });
+
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) {
+      closeModal();
+    }
+  });
+
+  if (slider) {
     slider.addEventListener('touchstart', (e) => {
       if (!e.touches.length) return;
       touchStartX = e.touches[0].clientX;
@@ -189,26 +195,19 @@
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-        if (dx < 0) goToSlide(currentIndex + 1, true);
-        else goToSlide(currentIndex - 1, true);
+        if (dx < 0) applyPosition(currentIndex + 1, true);
+        else applyPosition(currentIndex - 1, true);
       }
     }, { passive: true });
-
-    window.addEventListener('resize', () => {
-      if (dialog.open || dialog.hasAttribute('open')) {
-        goToSlide(currentIndex, false);
-      }
-    });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAlfaModal);
-  } else {
-    initAlfaModal();
-  }
-})();
+  window.addEventListener('resize', () => {
+    if (dialog.open || dialog.hasAttribute('open')) {
+      applyPosition(currentIndex, false);
+    }
+  });
+});
 </script>
-
 
 
 
