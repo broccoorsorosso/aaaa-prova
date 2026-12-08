@@ -72,49 +72,74 @@
  
 <script>
   document.addEventListener('DOMContentLoaded', function () {
-    const modal = document.querySelector('[data-modal-alfa]');
+    const dialog = document.querySelector('dialog[data-modal-alfa], [data-modal-alfa]');
     const items = Array.from(document.querySelectorAll('[data-gallery-item]'));
-    if (!modal || !items.length) return;
+    if (!dialog || !items.length) return;
 
-    function activateSlide(targetIndex) {
-      const slides = Array.from(modal.querySelectorAll('.w-slide'));
-      const dots = Array.from(modal.querySelectorAll('.w-slider-dot'));
-      if (!slides.length || targetIndex < 0 || targetIndex >= slides.length) return;
+    let pendingSlideIndex = null;
 
-      // Porta il contatore interno / dot alla slide scelta se presente
-      if (dots[targetIndex]) {
-        dots[targetIndex].click();
+    function applySlide(index) {
+      if (index === null || index < 0) return;
+
+      const dots = Array.from(dialog.querySelectorAll('.w-slider-dot'));
+      const slides = Array.from(dialog.querySelectorAll('.w-slide'));
+      const mask = dialog.querySelector('.w-slider-mask');
+
+      if (index >= slides.length) return;
+
+      if (dots[index]) {
+        dots[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        dots[index].click();
       }
 
-      // Forza visibilità e posizione sulla slide richiesta anche se lo slider era fermo su Slide 1
-      slides.forEach(function (slide, i) {
-        const isTarget = i === targetIndex;
-        slide.style.transform = isTarget ? 'translateX(0px)' : '';
-        slide.style.opacity = isTarget ? '1' : '';
-        slide.style.transition = 'none';
-        slide.setAttribute('aria-hidden', isTarget ? 'false' : 'true');
-      });
-
-      // Aggiorna il mask / track dello slider se presente
-      const mask = modal.querySelector('.w-slider-mask');
       if (mask) {
-        mask.style.transform = 'translateX(-' + (targetIndex * 100) + '%)';
+        mask.style.transition = 'none';
+        mask.style.transform = 'translateX(-' + (index * 100) + '%)';
       }
+
+      slides.forEach(function (slide, i) {
+        const active = i === index;
+        slide.style.transition = 'none';
+        slide.style.transform = active ? 'translateX(0px)' : '';
+        slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+      });
     }
 
-    items.forEach(function (wrapper, index) {
-      const triggers = wrapper.querySelectorAll('.open-MODAL');
-      const bindTo = triggers.length ? Array.from(triggers) : [wrapper];
+    function scheduleSlideSelection(index) {
+      pendingSlideIndex = index;
+      // Prova subito, poi riprova dopo l'apertura del <dialog> e l'inizializzazione di Webflow Slider
+      [50, 180, 350].forEach(function (delay) {
+        setTimeout(function () {
+          if (pendingSlideIndex !== null) {
+            applySlide(pendingSlideIndex);
+          }
+        }, delay);
+      });
+    }
 
-      bindTo.forEach(function (el) {
-        el.addEventListener('click', function () {
-          const raw = wrapper.getAttribute('data-slide');
-          const parsed = raw ? parseInt(raw, 10) : NaN;
-          const targetIndex = (!isNaN(parsed) && parsed >= 1) ? parsed - 1 : index;
+    // Osserva quando il <dialog> passa da chiuso ad aperto (attributo "open")
+    const observer = new MutationObserver(function () {
+      if (dialog.hasAttribute('open') && pendingSlideIndex !== null) {
+        applySlide(pendingSlideIndex);
+        setTimeout(function () {
+          applySlide(pendingSlideIndex);
+          pendingSlideIndex = null;
+        }, 150);
+      }
+    });
 
-          setTimeout(function () {
-            activateSlide(targetIndex);
-          }, 120);
+    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+
+    items.forEach(function (wrapper, idx) {
+      const openButtons = wrapper.querySelectorAll('.open-MODAL');
+      const targets = openButtons.length ? Array.from(openButtons) : [wrapper];
+
+      targets.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const rawSlide = wrapper.getAttribute('data-slide');
+          const parsed = rawSlide ? parseInt(rawSlide, 10) : NaN;
+          const targetIndex = (!isNaN(parsed) && parsed >= 1) ? parsed - 1 : idx;
+          scheduleSlideSelection(targetIndex);
         });
       });
     });
