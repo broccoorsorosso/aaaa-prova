@@ -69,4 +69,24 @@
   });
 </script>
 
+  <script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const triggers = Array.from(document.querySelectorAll('[data-gallery-item], .open-MODAL'));
+    const modal = document.querySelector('[data-modal-alfa]');
+    if (!triggers.length || !modal) return;
+
+    triggers.forEach(function (el, index) {
+      el.addEventListener('click', function () {
+        setTimeout(function () {
+          const dots = modal.querySelectorAll('.w-slider-dot');
+          if (dots[index]) {
+            dots[index].click();
+          }
+        }, 60);
+      });
+    });
+  });
+</script>
+
+
 </body></html>
