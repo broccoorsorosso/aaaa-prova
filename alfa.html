@@ -16,6 +16,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let currentIndex = 0;
 
+  // Carica subito le immagini della griglia, soprattutto la prima
+  items.forEach((item) => {
+    item.querySelectorAll('img').forEach((img) => {
+      img.loading = 'eager';
+      img.decoding = 'sync';
+    });
+  });
+
+  // Carica subito le immagini delle slide
   slides.forEach((slide) => {
     slide.querySelectorAll('img').forEach((img) => {
       img.loading = 'eager';
@@ -43,32 +52,31 @@ document.addEventListener('DOMContentLoaded', () => {
     return Math.max(0, Math.min(fallbackIdx, slides.length - 1));
   }
 
-  function applyPosition(index, animate = false) {
+  function applyPosition(index, animate = false, dragOffsetPx = 0) {
     if (!slider || !mask || !slides.length) return;
     const total = slides.length;
     currentIndex = ((index % total) + total) % total;
 
     const width =
-      slider.getBoundingClientRect().width ||
-      dialog.getBoundingClientRect().width ||
+      slider.clientWidth ||
+      dialog.clientWidth ||
       window.innerWidth;
 
-    mask.style.setProperty('display', 'flex', 'important');
-    mask.style.setProperty('width', `${width * total}px`, 'important');
-    mask.style.setProperty('left', '0px', 'important');
-    mask.style.setProperty('right', 'auto', 'important');
-    mask.style.setProperty('transition', animate ? 'transform 350ms ease' : 'none', 'important');
+    mask.style.display = 'flex';
+    mask.style.width = `${width * total}px`;
+    mask.style.transition = animate ? 'transform 300ms ease' : 'none';
 
     slides.forEach((slide, i) => {
-      slide.style.setProperty('flex', `0 0 ${width}px`, 'important');
-      slide.style.setProperty('width', `${width}px`, 'important');
-      slide.style.setProperty('min-width', `${width}px`, 'important');
-      slide.style.setProperty('max-width', `${width}px`, 'important');
-      slide.style.setProperty('float', 'none', 'important');
+      slide.style.flex = `0 0 ${width}px`;
+      slide.style.width = `${width}px`;
+      slide.style.minWidth = `${width}px`;
+      slide.style.maxWidth = `${width}px`;
+      slide.style.float = 'none';
       slide.classList.toggle('w--current', i === currentIndex);
     });
 
-    mask.style.setProperty('transform', `translate3d(-${currentIndex * width}px, 0, 0)`, 'important');
+    const baseX = -(currentIndex * width) + dragOffsetPx;
+    mask.style.transform = `translate3d(${baseX}px, 0, 0)`;
 
     const dots = Array.from(slider.querySelectorAll('.w-slider-dot'));
     dots.forEach((dot, i) => {
@@ -83,10 +91,9 @@ document.addEventListener('DOMContentLoaded', () => {
       dialog.setAttribute('open', '');
     }
 
-    applyPosition(index, false);
-    requestAnimationFrame(() => applyPosition(index, false));
-    setTimeout(() => applyPosition(index, false), 50);
-    setTimeout(() => applyPosition(index, false), 200);
+    applyPosition(index, false, 0);
+    requestAnimationFrame(() => applyPosition(index, false, 0));
+    setTimeout(() => applyPosition(index, false, 0), 60);
   }
 
   items.forEach((item, idx) => {
@@ -102,7 +109,7 @@ document.addEventListener('DOMContentLoaded', () => {
     prevBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      applyPosition(currentIndex - 1, true);
+      applyPosition(currentIndex - 1, true, 0);
     }, true);
   }
 
@@ -110,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
     nextBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      applyPosition(currentIndex + 1, true);
+      applyPosition(currentIndex + 1, true, 0);
     }, true);
   }
 
@@ -123,14 +130,65 @@ document.addEventListener('DOMContentLoaded', () => {
       if (dotIdx !== -1) {
         e.preventDefault();
         e.stopPropagation();
-        applyPosition(dotIdx, true);
+        applyPosition(dotIdx, true, 0);
       }
     }, true);
+
+    // Swipe touch controllato: muove la slide corrente e cambia solo se il trascinamento supera una soglia
+    let startX = 0;
+    let startY = 0;
+    let deltaX = 0;
+    let isHorizontalSwipe = false;
+
+    slider.addEventListener('touchstart', (e) => {
+      if (!e.touches || !e.touches.length) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      deltaX = 0;
+      isHorizontalSwipe = false;
+      if (mask) mask.style.transition = 'none';
+    }, { passive: true });
+
+    slider.addEventListener('touchmove', (e) => {
+      if (!e.touches || !e.touches.length) return;
+      const dx = e.touches[0].clientX - startX;
+      const dy = e.touches[0].clientY - startY;
+
+      if (!isHorizontalSwipe) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          isHorizontalSwipe = true;
+        } else if (Math.abs(dy) > 10) {
+          return;
+        }
+      }
+
+      if (isHorizontalSwipe) {
+        deltaX = dx;
+        applyPosition(currentIndex, false, deltaX);
+      }
+    }, { passive: true });
+
+    slider.addEventListener('touchend', () => {
+      if (!isHorizontalSwipe) return;
+      const width = slider.clientWidth || window.innerWidth;
+      const threshold = Math.min(60, width * 0.15);
+
+      if (deltaX < -threshold) {
+        applyPosition(currentIndex + 1, true, 0);
+      } else if (deltaX > threshold) {
+        applyPosition(currentIndex - 1, true, 0);
+      } else {
+        applyPosition(currentIndex, true, 0);
+      }
+
+      deltaX = 0;
+      isHorizontalSwipe = false;
+    }, { passive: true });
   }
 
   window.addEventListener('resize', () => {
     if (dialog.open || dialog.hasAttribute('open')) {
-      applyPosition(currentIndex, false);
+      applyPosition(currentIndex, false, 0);
     }
   });
 
@@ -157,7 +215,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 </script>
-
 
 
 </body></html>
