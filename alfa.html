@@ -4,88 +4,116 @@
 
 
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    const dialog = document.querySelector('dialog[data-modal-alfa], [data-modal-alfa]');
-    const items = Array.from(document.querySelectorAll('[data-gallery-item]'));
-    if (!dialog || !items.length) return;
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = document.querySelector('dialog.dialog-gallery') || document.querySelector('dialog');
+  if (!dialog) return;
 
-    let pendingSlideIndex = null;
+  const slider = dialog.querySelector('.w-slider');
+  const slides = slider ? Array.from(slider.querySelectorAll('.w-slide')) : [];
+  const dots = slider ? Array.from(slider.querySelectorAll('.w-slider-dot')) : [];
+  const cards = Array.from(document.querySelectorAll('[data-gallery-item]'));
+  const closeBtn = dialog.querySelector('[data-close-dialog], .close-modal, .dialog-close, button[type="button"]');
 
-    function applySlide(index) {
-      if (index === null || index < 0) return;
-
-      const slider = dialog.querySelector('.w-slider');
-      const dots = Array.from(dialog.querySelectorAll('.w-slider-dot'));
-      const slides = Array.from(dialog.querySelectorAll('.w-slide'));
-      const mask = dialog.querySelector('.w-slider-mask');
-
-      if (!slides.length || index >= slides.length) return;
-
-      // Forza il caricamento eventuale delle immagini lazy nelle slide target
-      slides.forEach(function (slide) {
-        slide.querySelectorAll('img[loading="lazy"]').forEach(function (img) {
-          img.loading = 'eager';
-        });
+  function forceLoadSlide(slideIndex) {
+    // Carica la slide target e quelle adiacenti così non restano bloccate
+    const indices = [slideIndex - 1, slideIndex, slideIndex + 1, slideIndex + 2, slideIndex + 3];
+    indices.forEach((i) => {
+      if (i < 0 || i >= slides.length) return;
+      const imgs = slides[i].querySelectorAll('img');
+      imgs.forEach((img) => {
+        img.loading = 'eager';
+        img.decoding = 'sync';
+        if (img.dataset.src && !img.src) {
+          img.src = img.dataset.src;
+        }
+        if (img.dataset.srcset && !img.srcset) {
+          img.srcset = img.dataset.srcset;
+        }
       });
-
-      if (dots[index]) {
-        dots[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      }
-
-      if (mask) {
-        mask.style.transition = 'none';
-        mask.style.transform = 'translateX(-' + (index * 100) + '%)';
-      }
-
-      slides.forEach(function (slide, i) {
-        const active = i === index;
-        slide.style.transition = 'none';
-        slide.style.transform = active ? 'translateX(0px)' : '';
-        slide.setAttribute('aria-hidden', active ? 'false' : 'true');
-      });
-
-      // Aggiorna eventuale indice interno di Webflow slider se esposto
-      if (slider && window.Webflow && typeof window.Webflow.require === 'function') {
-        try {
-          window.Webflow.require('slider').redraw();
-        } catch (e) {}
-      }
-    }
-
-    function scheduleSlideSelection(index) {
-      pendingSlideIndex = index;
-      [0, 60, 180, 350].forEach(function (delay) {
-        setTimeout(function () {
-          if (pendingSlideIndex !== null) {
-            applySlide(pendingSlideIndex);
-          }
-        }, delay);
-      });
-    }
-
-    const observer = new MutationObserver(function () {
-      if (dialog.hasAttribute('open') && pendingSlideIndex !== null) {
-        applySlide(pendingSlideIndex);
-        setTimeout(function () {
-          if (pendingSlideIndex !== null) {
-            applySlide(pendingSlideIndex);
-            pendingSlideIndex = null;
-          }
-        }, 160);
-      }
     });
+  }
 
-    observer.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  function goToSlide(index) {
+    if (!slider || !slides.length) return;
+    const safeIndex = Math.max(0, Math.min(index, slides.length - 1));
 
-    items.forEach(function (wrapper, idx) {
-      const trigger = wrapper.querySelector('.open-modal, .open-MODAL') || wrapper;
-      trigger.addEventListener('click', function () {
-        const rawSlide = wrapper.getAttribute('data-slide');
-        const parsed = rawSlide ? parseInt(rawSlide, 10) : NaN;
-        const targetIndex = (!isNaN(parsed) && parsed >= 1) ? parsed - 1 : idx;
-        scheduleSlideSelection(targetIndex);
+    // Carica subito le immagini della slide scelta e di quelle successive
+    forceLoadSlide(safeIndex);
+
+    // Chiedi a Webflow di ricalcolare le dimensioni dello slider ora che il dialog è aperto
+    window.dispatchEvent(new Event('resize'));
+
+    // Usa il dot nativo di Webflow per cambiare slide senza forzare transform a mano
+    const targetDot = dots[safeIndex];
+    if (targetDot) {
+      targetDot.click();
+    }
+
+    // Secondo resize breve per assestare mask e slide dopo l'apertura del dialog
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+      forceLoadSlide(safeIndex);
+    }, 80);
+  }
+
+  cards.forEach((card, idx) => {
+    card.addEventListener('click', (e) => {
+      e.preventDefault();
+      const rawIdx = card.getAttribute('data-gallery-index');
+      const targetIndex = rawIdx !== null && rawIdx !== '' ? parseInt(rawIdx, 10) : idx;
+
+      forceLoadSlide(targetIndex);
+
+      if (typeof dialog.showModal === 'function' && !dialog.open) {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+
+      requestAnimationFrame(() => {
+        goToSlide(targetIndex);
       });
     });
   });
+
+  // Se l'utente clicca le frecce di Webflow, forza comunque il caricamento delle slide successive
+  if (slider) {
+    slider.addEventListener('click', (e) => {
+      if (e.target.closest('.w-slider-arrow-left, .w-slider-arrow-right, .w-slider-dot')) {
+        setTimeout(() => {
+          const activeIndex = slides.findIndex((s) => {
+            const style = window.getComputedStyle(s);
+            return s.classList.contains('w--current') || style.display !== 'none';
+          });
+          if (activeIndex !== -1) {
+            forceLoadSlide(activeIndex);
+          }
+        }, 60);
+      }
+    });
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      if (typeof dialog.close === 'function' && dialog.open) {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+      }
+    });
+  }
+
+  // Chiude cliccando sullo sfondo scuro del dialog (backdrop)
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) {
+      if (typeof dialog.close === 'function') {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
+      }
+    }
+  });
+});
 </script>
+
 </body></html>
