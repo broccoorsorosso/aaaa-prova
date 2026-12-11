@@ -5,7 +5,54 @@
 
 
 
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const dialog = document.querySelector('dialog.modal-artist, dialog[data-modal]');
+  if (!dialog) return;
 
+  const slider = dialog.querySelector('.slider-modal, .w-slider');
+  const triggers = document.querySelectorAll('[data-slide]');
+
+  if (slider) {
+    slider.setAttribute('data-duration', '0');
+  }
+
+  function jumpToSlideIndex(index) {
+    const dots = dialog.querySelectorAll('.w-slider-dot');
+    if (dots && dots[index]) {
+      dots[index].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+  }
+
+  triggers.forEach((trigger) => {
+    const btn = trigger.matches('button') ? trigger : trigger.querySelector('button.open-modal');
+    if (btn) {
+      btn.removeAttribute('command');
+      btn.removeAttribute('commandfor');
+    }
+
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const host = e.target.closest ? (e.target.closest('[data-slide]') || trigger) : trigger;
+      const raw = parseInt(host.getAttribute('data-slide'), 10);
+      const targetIndex = Number.isNaN(raw) ? 0 : Math.max(0, raw - 1);
+
+      if (typeof dialog.showModal === 'function' && !dialog.open) {
+        dialog.showModal();
+      } else if (!dialog.hasAttribute('open')) {
+        dialog.setAttribute('open', '');
+      }
+
+      requestAnimationFrame(() => {
+        jumpToSlideIndex(targetIndex);
+        setTimeout(() => jumpToSlideIndex(targetIndex), 40);
+      });
+    }, true);
+  });
+});
+</script>
 
 
 
